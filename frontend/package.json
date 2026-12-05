@@ -1,19 +1,40 @@
-{
-  "name": "synergy-trimodel-frontend",
-  "private": true,
-  "version": "0.0.0",
-  "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview --host 0.0.0.0 --port $PORT"
-  },
-  "dependencies": {
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
-  },
-  "devDependencies": {
-    "@vitejs/plugin-react": "^4.3.1",
-    "vite": "^5.4.0"
+export const API_URL =
+  (import.meta.env.VITE_API_URL || "https://synergy-trimodel-7.onrender.com").replace(
+    /\/$/,
+    ""
+  );
+
+export async function postJson(path, body) {
+  const response = await fetch(`${API_URL}${path}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+
+  const rawText = await response.text();
+  let data = null;
+
+  if (rawText) {
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      throw new Error(
+        `Non-JSON response (${response.status}): ${rawText.slice(0, 200)}`
+      );
+    }
   }
+
+  if (!response.ok) {
+    throw new Error(
+      data?.detail || `Request failed with status ${response.status}`
+    );
+  }
+
+  if (!data) {
+    throw new Error("Server returned an empty response body.");
+  }
+
+  return data;
 }
