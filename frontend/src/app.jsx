@@ -1,105 +1,149 @@
-
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const API_URL = (
   import.meta.env.VITE_API_URL || "https://synergy-trimodel-7.onrender.com"
 ).replace(/\/$/, "");
 
+async function safeJsonFetch(url, options = {}) {
+  const response = await fetch(url, options);
+  const text = await response.text();
+
+  let data = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      throw new Error(
+        `Server returned non-JSON (${response.status}): ${text.slice(0, 120)}`
+      );
+    }
+  }
+
+  if (!response.ok) {
+    throw new Error(data?.detail || `Request failed (${response.status})`);
+  }
+
+  if (!data) {
+    throw new Error("Server returned an empty response.");
+  }
+
+  return data;
+}
+
 export default function App() {
+  const [online, setOnline] = useState(false);
   const [drug1, setDrug1] = useState("");
   const [drug2, setDrug2] = useState("");
   const [cellLine, setCellLine] = useState("");
-  const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [result, setResult] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+
+    async function checkBackend() {
+      try {
+        await safeJsonFetch(`${API_URL}/health`);
+        if (active) {
+          setOnline(true);
+        }
+      } catch {
+        if (active) {
+          setOnline(false);
+        }
+      }
+    }
+
+    checkBackend();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handlePredict(e) {
     e.preventDefault();
-    setLoading(true);
     setError("");
     setResult(null);
+    setLoading(true);
 
     try {
-      const response = await fetch(`${API_URL}/predict`, {
+      const data = await safeJsonFetch(`${API_URL}/predict`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          drug1,
-          drug2,
-          cell_line: cellLine,
+          drug1: drug1.trim(),
+          drug2: drug2.trim(),
+          cell_line: cellLine.trim(),
         }),
       });
-
-      if (!response.ok) {
-        const errText = await response.text();
-        throw new Error(errText || `Request failed (${response.status})`);
-      }
-
-      const data = await response.json();
+      setOnline(true);
       setResult(data);
     } catch (err) {
-      setError(err.message || "Failed to fetch prediction.");
+      setError(err.message || "Prediction failed");
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <main style={{ maxWidth: "540px", margin: "2rem auto", fontFamily: "sans-serif" }}>
-      <h1>Drug Synergy Predictor</h1>
+    <div style={{ maxWidth: 640, margin: "2rem auto", padding: "1rem", fontFamily: "sans-serif" }}>
+      <h1>Tri-Modal Oncology Synergy &amp; Safety</h1>
 
-      <form onSubmit={handlePredict} style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-        <label>
-          Drug 1
-          <input
-            type="text"
-            value={drug1}
-            onChange={(e) => setDrug1(e.target.value)}
-            placeholder="e.g., Bortezomib"
-            required
-          />
-        </label>
+      <p>
+        Status:{" "}
+        <strong>
+          {online ? "Online — Backend Connected" : "Offline — Start Uvicorn in Terminal"}
+        </strong>
+      </p>
 
-        <label>
-          Drug 2
-          <input
-            type="text"
-            value={drug2}
-            onChange={(e) => setDrug2(e.target.value)}
-            placeholder="e.g., Gefitinib"
-            required
-          />
-        </label>
-
-        <label>
-          Cell Line
-          <input
-            type="text"
-            value={cellLine}
-            onChange={(e) => setCellLine(e.target.value)}
-            placeholder="e.g., A549"
-            required
-          />
-        </label>
-
+      <form onSubmit={handlePredict} style={{ display: "grid", gap: "0.75rem" }}>
+        <input
+          type="text"
+          placeholder="Drug A (e.g., Bortezomib)"
+          value={drug1}
+          onChange={(e) => setDrug1(e.target.value)}
+          required
+        />
+        <input
+          type="text"
+          placeholder="Drug B (e.g., Paclitaxel)"
+          value={drug2}
+          onChange={(e) => setDrug2(e.target.value)}
+          required
+        />
+        <input
+          type="text"
+          placeholder="Cell Line (e.g., A549)"
+          value={cellLine}
+          onChange={(e) => setCellLine(e.target.value)}
+          required
+        />
         <button type="submit" disabled={loading}>
-          {loading ? "Predicting..." : "Predict Synergy"}
+          {loading ? "Predicting..." : "Predict Synergy & Safety"}
         </button>
       </form>
 
       {error && (
-        <p style={{ color: "crimson", marginTop: "1rem" }}>
+        <p style={{ color: "#d9534f", marginTop: "1rem" }}>
           Error: {error}
         </p>
       )}
 
       {result && (
-        <pre style={{ background: "#111", color: "#eee", padding: "1rem", marginTop: "1rem", overflowX: "auto" }}>
+        <pre
+          style={{
+            marginTop: "1rem",
+            padding: "1rem",
+            background: "#111827",
+            color: "#f9fafb",
+            borderRadius: 8,
+            overflowX: "auto",
+          }}
+        >
           {JSON.stringify(result, null, 2)}
         </pre>
       )}
-    </main>
+    </div>
   );
 }
