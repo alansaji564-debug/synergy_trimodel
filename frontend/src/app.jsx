@@ -1,7 +1,9 @@
 
 import { useState } from "react";
 
-const API_URL ="https://synergy-trimodel-7.onrender.com/";
+const API_URL = (
+  import.meta.env.VITE_API_URL || "https://synergy-trimodel-7.onrender.com"
+).replace(/\/$/, "");
 
 export default function App() {
   const [drug1, setDrug1] = useState("");
